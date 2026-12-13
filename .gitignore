@@ -1,0 +1,16 @@
+# Publish only reviewed project files.
+/*
+!/.gitignore
+!/LICENSE
+!/README.md
+!/Engine.cs
+!/Panel.cs
+!/Panel.xaml
+!/P5T.ico
+!/build.ps1
+!/dev/
+/dev/*
+!/dev/Checks.cs
+!/dev/UIChecks.cs
+!/dev/make_icon.py
+!/dev/presets-preview.png
