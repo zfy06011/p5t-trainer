@@ -1,5 +1,9 @@
 # P5T 战术面板 1.1.1
 
+**[直接下载 Windows x64 单文件版](https://github.com/zfy06011/p5t-trainer/releases/download/v1.1.1/P5T-Trainer.exe)** · [SHA-256 校验文件](https://github.com/zfy06011/p5t-trainer/releases/download/v1.1.1/SHA256SUMS.txt) · [发布说明](https://github.com/zfy06011/p5t-trainer/releases/tag/v1.1.1)
+
+下载后双击运行，无需自行编译。需要 .NET Framework 4.8。程序未做代码签名，实际战斗效果尚未验证，请先单独存档。
+
 《女神异闻录５ 战略版》（Persona 5 Tactica）的中文单机修改器。支持战斗预设、资源调整和游戏变速。仅供离线单机使用。
 
 ![非战斗预设界面，使用模拟数据](dev/presets-preview.png)
