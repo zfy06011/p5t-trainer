@@ -25,9 +25,9 @@ internal sealed class Session : IData, IDisposable {
     [DllImport("kernel32.dll")] static extern bool WriteProcessMemory(SafeProcessHandle h,long p,byte[] b,int n,out IntPtr got);
     [DllImport("kernel32.dll")] static extern bool FlushInstructionCache(SafeProcessHandle h,long address,IntPtr size);
     public void SyncSp(){
-        if(!FlushInstructionCache(wr,Game+SpRules.Check,(IntPtr)1)||
-           !FlushInstructionCache(wr,Game+SpRules.Charge,(IntPtr)1))
-            throw new IOException("SP 规则同步失败");
+        foreach(int site in SpRules.Sites)
+            if(!FlushInstructionCache(wr,Game+site,(IntPtr)1))
+                throw new IOException("SP 规则同步失败");
     }
     SafeProcessHandle rd,wr;
     readonly Process proc;
@@ -96,15 +96,18 @@ internal sealed class Session : IData, IDisposable {
     public void Set(long p,int v){Put(p,BitConverter.GetBytes(v));}
     public void Bit(long p,byte v){Put(p,new byte[]{v});}
 }
-// Steam build 20538850: the two player SP branches can use CostType
-// (known to be zero for SP) instead of Cost. UI and TP reads are unchanged.
+// Only player SP calculations and the SP gauges use zero. The skill price
+// label and the separate Voltage path still read the original database.
 internal sealed class SpRules {
-    internal const int Check=0x32323c5,Charge=0x33d3ebc;
+    internal const int Check=0x32323c5,Charge=0x33d3ebc,Animation=0x352d93e,
+        TargetPreview=0x35be8f0,CommandPreview=0x35f609a;
+    internal static readonly int[] Sites={Charge,Animation,TargetPreview,CommandPreview,Check};
     const byte Cost=0x78,SpType=0x74;
     readonly IData data;
-    bool ownsCheck,ownsCharge;
+    readonly HashSet<int> owned=new HashSet<int>();
     public SpRules(IData d){data=d;}
-    public bool Active {get{return ownsCheck&&ownsCharge;}}
+    public bool Active {get{return owned.Count==Sites.Length;}}
+    byte Expected(int site){return owned.Contains(site)?SpType:Cost;}
     bool Match(int rva,params byte[] bytes){
         for(int i=0;i<bytes.Length;i++)if(data.Flag(data.Game+rva+i)!=bytes[i])return false;
         return true;
@@ -112,34 +115,46 @@ internal sealed class SpRules {
     internal bool Valid(){
         return Match(0x3232362,0x41,0x83,0x7e,0x20,1,0x0f,0x85)
             && Match(0x323237e,0x83,0x79,0x74,0,0x74,0x35)
-            && Match(Check-2,0x8b,0x71,ownsCheck?SpType:Cost,0x89,0xb4,0x24)
+            && Match(Check-2,0x8b,0x71,Expected(Check),0x89,0xb4,0x24)
             && Match(0x33d3ceb,0x83,0x78,0x20,1,0x74,0x49)
             && Match(0x33d3d61,0x83,0x79,0x74,0,0x0f,0x84,0x27,1)
-            && Match(Charge-3,0x44,0x8b,0x70,ownsCharge?SpType:Cost,0x44,0x89,0xb4)
+            && Match(Charge-3,0x44,0x8b,0x70,Expected(Charge),0x44,0x89,0xb4)
+            && Match(Animation-3,0x44,0x8b,0x78,Expected(Animation),0x44,0x89,0xbc,0x24)
+            && Match(0x352dd1d,0x8b,0x46,0x68,0x41,0x2b,0xc7,0x89,0x46,0x68)
+            && Match(0x35be8d3,0x83,0x79,0x74,0,0x0f,0x85)
+            && Match(TargetPreview-3,0x44,0x8b,0x71,Expected(TargetPreview),0x44,0x89,0xb4,0x24)
+            && Match(0x35f5f00,0x44,0x39,0x69,0x74,0x0f,0x84)
+            && Match(CommandPreview-3,0x45,0x8b,0x76,Expected(CommandPreview),0x44,0x89,0xb4,0x24)
             && Match(0x35f2610,0x45,0x8b,0x76,Cost);
     }
-    void ReturnCost(int site,ref bool owned){
-        if(!owned)return;
-        long p=data.Game+site;
-        if(data.Flag(p)==SpType)data.Bit(p,Cost);
-        if(data.Flag(p)!=Cost)throw new IOException("无法确认 SP 规则已恢复，请重启游戏");
-        owned=false;
-    }
     public void Reset(){
-        if(!ownsCheck&&!ownsCharge)return;
-        try{ReturnCost(Check,ref ownsCheck);}
-        finally{try{ReturnCost(Charge,ref ownsCharge);}finally{data.SyncSp();}}
+        if(owned.Count==0)return;
+        for(int i=Sites.Length-1;i>=0;i--){
+            int site=Sites[i];
+            if(!owned.Contains(site))continue;
+            long p=data.Game+site;
+            try{
+                if(data.Flag(p)==SpType)data.Bit(p,Cost);
+                if(data.Flag(p)==Cost)owned.Remove(site);
+            }catch(IOException){ /* Continue restoring the other sites. */ }
+        }
+        data.SyncSp();
+        if(owned.Count>0)throw new IOException("部分 SP 规则无法恢复，请重启游戏");
     }
     public void SetActive(bool enabled){
         if(!enabled){Reset();return;}
         if(Active){
-            if(data.Flag(data.Game+Check)==SpType&&data.Flag(data.Game+Charge)==SpType)return;
-            Reset();throw new IOException("SP 规则发生变化，已停止修改");
+            foreach(int site in Sites)if(data.Flag(data.Game+site)!=SpType){
+                Reset();throw new IOException("SP 规则发生变化，已停止修改");
+            }
+            return;
         }
         if(!Valid())throw new IOException("此版本的 SP 规则不匹配，未启用");
         try{
-            data.Bit(data.Game+Charge,SpType);ownsCharge=true;
-            data.Bit(data.Game+Check,SpType);ownsCheck=true;
+            foreach(int site in Sites){
+                data.Bit(data.Game+site,SpType);
+                owned.Add(site);
+            }
             data.SyncSp();
             if(!Valid())throw new IOException("SP 规则回读失败");
         }catch{Reset();throw;}

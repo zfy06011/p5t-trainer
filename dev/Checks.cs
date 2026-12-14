@@ -20,6 +20,10 @@ class Check {
         d.mem[d.hp+180]=1;d.mem[ally+0x68]=2;d.mem[d.hp+184]=70;e.Tick();
         OK(d.Num(d.hp+180)==1&&d.Num(ally+0x68)==2,"never refill current or temporary SP");
         OK(e.SpActive&&d.Price(d.skill,0x35f2613)==30&&d.Num(d.skill+120)==30,"display reads original price");
+        d.mem[d.skill+120]=35;
+        OK(150-d.Price(d.skill,SpRules.Animation)==150&&d.Price(d.skill,0x35f2613)==35,"cast animation preserves SP and displayed price");
+        OK(d.Price(d.skill,SpRules.TargetPreview)==0&&d.Price(d.skill,SpRules.CommandPreview)==0,"no SP preview dip");
+        d.mem[d.skill+120]=30;
         OK(d.Price(d.skill,SpRules.Check)==0&&d.Price(d.skill,SpRules.Charge)==0,"1 SP vs 30 cost: eligibility and charge both zero");
         d.mem[d.hp+180]=0;e.Tick();
         OK(d.Num(d.hp+180)>=d.Price(d.skill,SpRules.Check)&&d.Num(d.hp+180)-d.Price(d.skill,SpRules.Charge)==0,"zero balance stays zero");
@@ -27,12 +31,13 @@ class Check {
         OK(d.Num(d.shared+120)==20&&d.Price(d.shared,SpRules.Check,false)==20,"enemy prices unchanged");
         int before=d.writes;e.Tick();OK(d.writes==before,"no repeated SP writes");
         e.Stop();OK(!e.SpActive&&d.Price(d.skill,SpRules.Check)==30&&d.Price(d.skill,SpRules.Charge)==30,"F8 restores both rules");
+        OK(Array.TrueForAll(SpRules.Sites,k=>d.Price(d.skill,k)==30),"all five SP rules restored");
         e.On[2]=true;e.Tick();d.mem[d.skill+120]=16;e.Tick();e.On[2]=false;e.Tick();
         OK(d.Price(d.skill,SpRules.Check)==16&&d.Price(d.skill,SpRules.Charge)==16,"toggle respects changed cost");
         d.mem[d.skill+120]=30;
         d.failCheck=true;e.On[2]=true;bool failed=false;
         try{e.Tick();}catch(System.IO.IOException){failed=true;}d.failCheck=false;
-        OK(failed&&!e.SpActive&&d.Price(d.skill,SpRules.Charge)==30,"second write failure rolls back first");
+        OK(failed&&!e.SpActive&&Array.TrueForAll(SpRules.Sites,k=>d.Price(d.skill,k)==30),"last write failure rolls back earlier changes");
         d.mem[d.Game+0x35f2613]=0x74;before=d.writes;failed=false;
         try{e.Tick();}catch(System.IO.IOException){failed=true;}
         OK(failed&&d.writes==before,"unexpected display rule fails closed");
@@ -117,6 +122,12 @@ class Mock:IData {
         Fixture(0x33d3ceb,0x83,0x78,0x20,1,0x74,0x49);
         Fixture(0x33d3d61,0x83,0x79,0x74,0,0x0f,0x84,0x27,1);
         Fixture(0x33d3eb9,0x44,0x8b,0x70,0x78,0x44,0x89,0xb4);
+        Fixture(0x352d93b,0x44,0x8b,0x78,0x78,0x44,0x89,0xbc,0x24);
+        Fixture(0x352dd1d,0x8b,0x46,0x68,0x41,0x2b,0xc7,0x89,0x46,0x68);
+        Fixture(0x35be8d3,0x83,0x79,0x74,0,0x0f,0x85);
+        Fixture(0x35be8ed,0x44,0x8b,0x71,0x78,0x44,0x89,0xb4,0x24);
+        Fixture(0x35f5f00,0x44,0x39,0x69,0x74,0x0f,0x84);
+        Fixture(0x35f6097,0x45,0x8b,0x76,0x78,0x44,0x89,0xb4,0x24);
         Fixture(0x35f2610,0x45,0x8b,0x76,0x78);
         clock=Obj(Unity+0x1ad7228,"Time");mem[clock+252]=Engine.Bits(1);
         save=Obj(Root(0x49708a8,"CommonResource")+24,"Game.SaveDataFormat.PlayerSaveData");

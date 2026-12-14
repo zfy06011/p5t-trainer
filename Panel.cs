@@ -15,7 +15,7 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Media;
 [assembly: AssemblyTitle("P5T 战术面板")]
-[assembly: AssemblyVersion("1.1.5.0")]
+[assembly: AssemblyVersion("1.1.6.0")]
 namespace Tactica {
 internal partial class PanelApp {
     [DllImport("user32.dll")]static extern short GetAsyncKeyState(int key);
