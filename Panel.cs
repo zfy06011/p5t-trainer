@@ -15,7 +15,7 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Media;
 [assembly: AssemblyTitle("P5T 战术面板")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyVersion("1.1.3.0")]
 namespace Tactica {
 internal partial class PanelApp {
     [DllImport("user32.dll")]static extern short GetAsyncKeyState(int key);
@@ -24,18 +24,18 @@ internal partial class PanelApp {
     Session live;
     Engine engine;
     Window w;
-    CheckBox[] boxes=new CheckBox[11];
+    CheckBox[] boxes=new CheckBox[(int)Mod.Count];
     bool silent,changing,loading,closed;
     DateTime next;
-    readonly int[] keys={97,98,99,100,101,102,103,104,105,96,110,119};
-    bool[] held=new bool[12];
+    readonly int[] keys={97,98,99,100,101,102,103,104,105,96,110,107,119};
+    bool[] held=new bool[(int)Mod.Count+1];
     DispatcherTimer ticker;
     T Find<T>(string name) where T:class{return (T)w.FindName(name);}
     void Label(string name,string s){var b=Find<TextBlock>(name);if(b.Text!=s)b.Text=s;}
     void Note(string s){Label("Note",s);}
     void Sound(bool enabled){if(!silent){if(enabled)SystemSounds.Asterisk.Play();else SystemSounds.Beep.Play();}}
     void Status(string text,Brush b){Label("Status",text);Find<Ellipse>("Lamp").Fill=b;}
-    static bool BattleOption(int i){return i<6||i==(int)Mod.Exp;}
+    static bool BattleOption(int i){return i<6||i==(int)Mod.Exp||i==(int)Mod.Voltage;}
     int BattleCount(){
         int count=0;
         for(int i=0;i<boxes.Length;i++)if(BattleOption(i)&&engine.On[i])count++;
@@ -51,8 +51,8 @@ internal partial class PanelApp {
     }
     void Sync(){
         changing=true;
-        for(int i=0;i<11;i++){
-            boxes[i].IsEnabled=engine!=null&&(BattleOption(i)||(i<8?engine.Ready:engine.Clock!=0));
+        for(int i=0;i<boxes.Length;i++){
+            boxes[i].IsEnabled=engine!=null&&(BattleOption(i)||(i==6?engine.GpCount>0:i<8?engine.Ready:engine.Clock!=0));
             boxes[i].IsChecked=engine!=null&&engine.On[i];
         }
         Find<Button>("Apply").IsEnabled=engine!=null&&engine.Ready;
@@ -60,12 +60,12 @@ internal partial class PanelApp {
     }
     void Refresh(){
         if(engine==null){
-            Label("LV","队伍等级    —");Label("Money","金钱    —");Label("GP","基础 GP    —");Label("Round","回合    —");Label("Battle","等待战斗数据");
+            Label("LV","队伍等级    —");Label("Money","金钱    —");Label("GP","角色 GP    —");Label("Round","回合    —");Label("Battle","等待战斗数据");
         }else{
             Status(engine.Battle?"已连接   /   战斗中":engine.Ready?"已连接   /   非战斗":"已连接   /   等待读档",Brushes.MediumSpringGreen);
             Label("LV","队伍等级    "+(engine.Ready?engine.Level.ToString():"—"));
             Label("Money","金钱    "+(engine.Ready?engine.Gold.ToString("N0"):"—"));
-            Label("GP","基础 GP    "+(engine.Ready?engine.Gp.ToString():"—"));
+            Label("GP","角色 GP    "+(engine.GpCount==0?"—":engine.Gp.ToString()+(engine.Gp==engine.GpMax?"":"–"+engine.GpMax)));
             Label("Round","回合    "+(engine.Battle?engine.Turn.ToString():"—"));
             Label("Battle",BattleSummary());
         }
@@ -90,6 +90,7 @@ internal partial class PanelApp {
         engine.On[i]=v;
         bool waiting=BattleOption(i)&&(!engine.Battle||(i==(int)Mod.Exp&&engine.BaseXP==0));
         Note(boxes[i].Content.ToString()+(!v?"   ·   已关闭":waiting?"   ·   已预启用":"   ·   已开启"));
+        if(i==(int)Mod.GP&&v)Note("已开启角色 GP 补充，请退出准备菜单后重新进入技能树");
         Sound(v);Refresh();
     }
     void Stop(){
@@ -126,7 +127,7 @@ internal partial class PanelApp {
     bool armed;
     void Key(int i,bool down,bool focus,bool input,bool modifier){
         if(armed&&focus&&down&&!held[i]&&!modifier){
-            if(i==11)Stop();
+            if(i==boxes.Length)Stop();
             else if(!input&&boxes[i].IsEnabled)Toggle(i);
         }
         held[i]=down;
@@ -168,7 +169,7 @@ internal partial class PanelApp {
             w.Icon=BitmapFrame.Create(icon,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
         w.Height=Math.Min(w.Height,SystemParameters.WorkArea.Height-12);
         w.Width=Math.Min(w.Width,SystemParameters.WorkArea.Width-12);
-        for(int i=0;i<11;i++){
+        for(int i=0;i<boxes.Length;i++){
             int j=i;boxes[i]=Find<CheckBox>("M"+i);
             boxes[i].Click+=delegate{Toggle(j);};
         }

@@ -89,13 +89,13 @@ internal sealed class Session : IData, IDisposable {
     public void Set(long p,int v){Put(p,BitConverter.GetBytes(v));}
     public void Bit(long p,byte v){Put(p,new byte[]{v});}
 }
-internal enum Mod { HP, Kill, Spirit, Range, Action, Turns, GP, Gold, Exp, Speed, Pause }
+internal enum Mod { HP, Kill, Spirit, Range, Action, Turns, GP, Gold, Exp, Speed, Pause, Voltage, Count }
 internal sealed class Engine {
     readonly IData d;
-    public readonly bool[] On=new bool[11];
+    public readonly bool[] On=new bool[(int)Mod.Count];
     public int Multiplier=2;
     public float Speed=2;
-    public int Gold,Level,Exp,Gp,Allies,Enemies,Turn,BaseXP,VoltageMax;
+    public int Gold,Level,Exp,Gp,GpMax,GpCount,Allies,Enemies,Turn,BaseXP,VoltageMax;
     public long Player,Scene,Stage,Clock;
     public float Scale;
     public bool Ready {get{return Player!=0;}}
@@ -167,21 +167,49 @@ internal sealed class Engine {
             Hold(Clock,"Time",0xfc,Bits(Is(Mod.Pause)?0:Speed),false);
         }
     }
+    // UnitData.m_GrowPoint belongs to each character, unlike PlayerSaveData.m_GrowPoint.
+    void CharacterPoints(){
+        long units=At(Player,0x60,"UnitData[]");
+        if(units==0)return;
+        long count=d.Ptr(units+24);
+        if(count<1||count>64)return;
+        for(int i=0;i<count;i++){
+            int offset=32+8*i;
+            long unit=At(units,offset,"Game.SaveDataFormat.UnitData");
+            if(unit==0||d.Num(unit+16)<=0)continue;
+            long field=unit+0x28;
+            int points=d.Num(field);
+            if(!In(points,0,100000))continue;
+            if(Is(Mod.GP)&&points<999){
+                if(Save()!=Player||d.Ptr(Player+0x60)!=units||d.Ptr(units+offset)!=unit||
+                   As(unit,"Game.SaveDataFormat.UnitData")==0||d.Num(field)!=points)
+                    throw new IOException("角色数据已变化，请重新开启 GP");
+                d.Set(field,999);
+                points=d.Num(field);
+                if(points!=999)throw new IOException("角色 GP 写入后回读不一致");
+            }
+            if(GpCount==0||points<Gp)Gp=points;
+            if(points>GpMax)GpMax=points;
+            GpCount++;
+        }
+    }
     public void Tick(){
+        GpCount=Gp=GpMax=0;
         current.Clear();Allies=Enemies=Turn=BaseXP=VoltageMax=0;
         Time();
         long previous=Player;
         Player=Save();
         if(previous!=0&&previous!=Player)On[6]=On[7]=false;
         if(Ready){
-            Level=d.Num(Player+0x34);Exp=d.Num(Player+0x38);Gp=d.Num(Player+0x3c);Gold=d.Num(Player+0x40);
-            if(!In(Level,1,100)||!In(Gold,0,99999999)||!In(Gp,0,100000)||Exp<0)Player=0;
+            Level=d.Num(Player+0x34);Exp=d.Num(Player+0x38);Gold=d.Num(Player+0x40);
+            if(!In(Level,1,100)||!In(Gold,0,99999999)||Exp<0)Player=0;
         }
         if(!Ready)On[6]=On[7]=false;
         if(Ready&&Save()==Player){
             if(Is(Mod.Gold)&&Gold<9999999)Set(Player+0x40,9999999);
-            if(Is(Mod.GP)&&Gp<999)Set(Player+0x3c,999);
+            CharacterPoints();
         }
+        if(GpCount==0)On[(int)Mod.GP]=false;
         Scene=Root(0x4969a20,"BattleSceneManager");
         Stage=At(Scene,0xb8,"Battle.Stage.Stage");
         if(Scene!=0&&Stage==0)Stage=Root(0x497e138,"Battle.Stage.Stage");
@@ -215,7 +243,7 @@ internal sealed class Engine {
             int max=d.Num(tp+20);
             if(In(max,1,1000000)&&In(d.Num(tp+16),0,max)){
                 VoltageMax=max;
-                if(Is(Mod.Spirit))Set(tp+16,max);
+                if(Is(Mod.Voltage))Set(tp+16,max);
             }
         }
         foreach(long info in Items(d.Ptr(map+16),256)){
@@ -231,9 +259,18 @@ internal sealed class Engine {
             }
             if(side!=1||d.Flag(status+0x98)!=0)continue;
             Allies++;
-            if(Is(Mod.HP))Set(status+0xa8,max);
+            if(Is(Mod.HP)){
+                // Damage rate uses (100 - DamageCutRate). Restore prior buffs when disabled.
+                int cut=d.Num(status+0x120);
+                if(In(cut,0,100))Hold(status,"Battle.DataFormat.UnitStatus",0x120,100,false);
+                Set(status+0xa8,max);
+                if(In(d.Num(unit+0x64),0,max))Set(unit+0x64,max);
+            }
             int spMax=d.Num(status+0xb8);
-            if(Is(Mod.Spirit)&&In(spMax,1,999999)&&In(d.Num(status+0xb4),0,spMax))Set(status+0xb4,spMax);
+            if(Is(Mod.Spirit)&&In(spMax,1,999999)&&In(d.Num(status+0xb4),0,spMax)){
+                Set(status+0xb4,spMax);
+                if(In(d.Num(unit+0x68),0,spMax))Set(unit+0x68,spMax);
+            }
             if(Is(Mod.Range)&&In(d.Num(status+0xdc),1,99))
                 Hold(status,"Battle.DataFormat.UnitStatus",0xdc,99,false);
             if(Is(Mod.Action)){

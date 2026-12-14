@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="P5T  /  战术面板" Width="844" Height="678" Background="#101217" WindowStartupLocation="CenterScreen" MinWidth="560" MinHeight="420" FontFamily="Microsoft YaHei UI" Foreground="#F7F8FA" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="P5T  /  战术面板  1.1.3" Width="844" Height="678" Background="#101217" WindowStartupLocation="CenterScreen" MinWidth="560" MinHeight="420" FontFamily="Microsoft YaHei UI" Foreground="#F7F8FA" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
 <Window.Resources>
   <Style TargetType="Button">
     <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#303540"/>
@@ -12,9 +12,10 @@
    <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="FontSize" Value="15"/><Setter Property="FontFamily" Value="Consolas"/><Setter Property="Background" Value="#12151C"/><Setter Property="Foreground" Value="#FFFFFF"/><Setter Property="BorderBrush" Value="#414752"/><Setter Property="Padding" Value="7,2"/><Setter Property="Height" Value="30"/><Setter Property="CaretBrush" Value="White"/>
   </Style>
   <Style TargetType="CheckBox">
+   <Setter Property="Height" Value="49"/>
    <Setter Property="Foreground" Value="#E2E4E9"/><Setter Property="FontSize" Value="14"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
-    <Border Name="Row" Background="Transparent" CornerRadius="6" Height="49" Padding="9,0">
+    <Border Name="Row" Background="Transparent" CornerRadius="6" Height="{TemplateBinding Height}" Padding="9,0">
     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="62"/><ColumnDefinition/><ColumnDefinition Width="46"/></Grid.ColumnDefinitions>
      <Border Name="Key" HorizontalAlignment="Left" Width="52" Height="23" CornerRadius="4" Background="#2D323E">
       <TextBlock Text="{TemplateBinding Tag}" VerticalAlignment="Center" Foreground="#C9CFDC" FontFamily="Consolas" FontWeight="Bold" HorizontalAlignment="Center" FontSize="12"/></Border>
@@ -46,7 +47,7 @@
 <UniformGrid Columns="4" Margin="18,0">
 <TextBlock Name="LV" Text="队伍等级    —" VerticalAlignment="Center" FontSize="14"/>
 <TextBlock Name="Money" Text="金钱    —" VerticalAlignment="Center" FontSize="14"/>
-<TextBlock Name="GP" Text="基础 GP    —" VerticalAlignment="Center" FontSize="14"/>
+<TextBlock Name="GP" Text="角色 GP    —" VerticalAlignment="Center" FontSize="14"/>
 <TextBlock Name="Round" Text="回合    —" VerticalAlignment="Center" FontSize="14"/>
 </UniformGrid></Border>
 <Grid Grid.Row="2" Margin="20,0">
@@ -54,18 +55,19 @@
 <Border Style="{StaticResource Card}">
 <StackPanel>
 <TextBlock Style="{StaticResource Heading}" Text="战斗辅助"/>
-<CheckBox Name="M0" Tag="NUM 1" Content="我方 HP 持续回满" ToolTip="仅补满存活的可操作角色，无法拦截致死伤害。"/>
-<CheckBox Name="M1" Tag="NUM 2" Content="敌方 HP 降至 1" ToolTip="仅对存活敌方生效，护盾和剧情保护仍可能生效。"/>
-<CheckBox Name="M2" Tag="NUM 3" Content="回满 SP 和激情槽" ToolTip="补充可操作角色 SP 和队伍激情值。"/>
-<CheckBox Name="M3" Tag="NUM 4" Content="移动范围扩大至 99 格" ToolTip="可尝试切换角色刷新，保留地形限制。"/>
-<CheckBox Name="M4" Tag="NUM 5" Content="重复行动" ToolTip="清除行动使用标记。结束回合前请先关闭。"/>
-<CheckBox Name="M5" Tag="NUM 6" Content="有效回合数压至 1" ToolTip="可能影响关卡脚本和回合事件，请谨慎使用。"/>
+<CheckBox Name="M0" Height="43" Tag="NUM 1" Content="无限 HP" ToolTip="锁定我方存活角色的当前和临时 HP，并设置 100% 常规减伤。无法阻止剧情强制退场。"/>
+<CheckBox Name="M1" Height="43" Tag="NUM 2" Content="敌方 HP 降至 1" ToolTip="仅对存活敌方生效，护盾和剧情保护仍可能生效。"/>
+<CheckBox Name="M2" Height="43" Tag="NUM 3" Content="无限 SP" ToolTip="锁定当前和临时 SP 至上限。技能仍需满足发动条件。"/>
+<CheckBox Name="M3" Height="43" Tag="NUM 4" Content="移动范围扩大至 99 格" ToolTip="可尝试切换角色刷新，保留地形限制。"/>
+<CheckBox Name="M4" Height="43" Tag="NUM 5" Content="重复行动" ToolTip="清除行动使用标记。结束回合前请先关闭。"/>
+<CheckBox Name="M5" Height="43" Tag="NUM 6" Content="有效回合数压至 1" ToolTip="可能影响关卡脚本和回合事件，请谨慎使用。"/>
+<CheckBox Name="M11" Height="43" Tag="NUM +" Content="无限激情槽" ToolTip="独立补满队伍激情槽，不改变 SP。"/>
 <Border Background="#11151D" CornerRadius="5" Margin="9,7,9,0" Height="40"><TextBlock Name="Battle" Foreground="#B0B8C8" VerticalAlignment="Center" Margin="10,0" Text="等待战斗数据"/></Border>
 </StackPanel></Border>
 <Grid Grid.Column="2"><Grid.RowDefinitions><RowDefinition Height="238"/><RowDefinition Height="12"/><RowDefinition/></Grid.RowDefinitions>
 <Border Style="{StaticResource Card}"><StackPanel>
 <TextBlock Style="{StaticResource Heading}" Text="资源与成长"/>
-<CheckBox Name="M6" Tag="NUM 7" Content="基础 GP 至少 999" ToolTip="修改队伍基础 GP。重新打开技能树刷新，可能随存档保留。"/>
+<CheckBox Name="M6" Tag="NUM 7" Content="角色 GP 至少 999" ToolTip="所有角色的成长点至少 999。退出准备菜单后重新进入，已学技能可能占用点数。"/>
 <CheckBox Name="M7" Tag="NUM 8" Content="金钱至少 9,999,999" ToolTip="可能随存档保留。关闭仅停止补充。"/>
 <Grid Margin="9,2,9,6"><TextBlock VerticalAlignment="Center" Text="指定金钱" Foreground="#B6BDCB"/><TextBox Name="Amount" MaxLength="7" Width="120" HorizontalAlignment="Right" Margin="0,0,119,0" Text="100000"/><Button Name="Apply" Content="写入金额" Width="108" HorizontalAlignment="Right" Background="#BE2B42" ToolTip="写入一次并关闭金钱开关。"/></Grid>
 <Grid><CheckBox Name="M8" Tag="NUM 9" Content="关卡经验倍率" ToolTip="修改结算前的关卡基础经验，范围 1 至 20 倍。"/><TextBox Name="Factor" Width="48" HorizontalAlignment="Right" Margin="0,0,65,0" MaxLength="2" Text="2" ToolTip="1 至 20 的整数，输入后回车生效"/></Grid>
