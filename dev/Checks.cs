@@ -16,9 +16,27 @@ class Check {
         d.mem[ally+0x64]=10;d.mem[d.hp+168]=7;e.Tick();
         OK(d.Num(ally+0x64)==120&&d.Num(d.hp+168)==120,"restore both HP pools after hit");
         e.On[(int)Mod.HP]=false;e.On[(int)Mod.Spirit]=true;e.Tick();
-        OK(d.Num(d.hp+0x120)==25&&d.Num(ally+0x68)==50&&d.Num(d.tp+16)==0,"prior damage buff restored, SP independent");
+        OK(d.Num(d.hp+0x120)==25&&d.Num(ally+0x68)==0&&d.Num(d.tp+16)==0,"prior damage buff restored, SP independent");
         d.mem[d.hp+180]=1;d.mem[ally+0x68]=2;d.mem[d.hp+184]=70;e.Tick();
-        OK(d.Num(d.hp+180)==70&&d.Num(ally+0x68)==70,"SP tracks changed max after spend");
+        OK(d.Num(d.hp+180)==1&&d.Num(ally+0x68)==2,"never refill current or temporary SP");
+        OK(e.SpActive&&d.Price(d.skill,0x35f2613)==30&&d.Num(d.skill+120)==30,"display reads original price");
+        OK(d.Price(d.skill,SpRules.Check)==0&&d.Price(d.skill,SpRules.Charge)==0,"1 SP vs 30 cost: eligibility and charge both zero");
+        d.mem[d.hp+180]=0;e.Tick();
+        OK(d.Num(d.hp+180)>=d.Price(d.skill,SpRules.Check)&&d.Num(d.hp+180)-d.Price(d.skill,SpRules.Charge)==0,"zero balance stays zero");
+        OK(d.Price(d.volt,SpRules.Check)==100&&d.Price(d.volt,SpRules.Charge)==100,"TP unchanged");
+        OK(d.Num(d.shared+120)==20&&d.Price(d.shared,SpRules.Check,false)==20,"enemy prices unchanged");
+        int before=d.writes;e.Tick();OK(d.writes==before,"no repeated SP writes");
+        e.Stop();OK(!e.SpActive&&d.Price(d.skill,SpRules.Check)==30&&d.Price(d.skill,SpRules.Charge)==30,"F8 restores both rules");
+        e.On[2]=true;e.Tick();d.mem[d.skill+120]=16;e.Tick();e.On[2]=false;e.Tick();
+        OK(d.Price(d.skill,SpRules.Check)==16&&d.Price(d.skill,SpRules.Charge)==16,"toggle respects changed cost");
+        d.mem[d.skill+120]=30;
+        d.failCheck=true;e.On[2]=true;bool failed=false;
+        try{e.Tick();}catch(System.IO.IOException){failed=true;}d.failCheck=false;
+        OK(failed&&!e.SpActive&&d.Price(d.skill,SpRules.Charge)==30,"second write failure rolls back first");
+        d.mem[d.Game+0x35f2613]=0x74;before=d.writes;failed=false;
+        try{e.Tick();}catch(System.IO.IOException){failed=true;}
+        OK(failed&&d.writes==before,"unexpected display rule fails closed");
+        d.mem[d.Game+0x35f2613]=0x78;
         e.Stop();d.mem[d.hp+180]=9;d.mem[ally+0x68]=9;d.mem[d.hp+184]=50;
         e.On[(int)Mod.Voltage]=true;e.Tick();
         OK(d.Num(d.hp+180)==9&&d.Num(ally+0x68)==9&&d.Num(d.tp+16)==100,"voltage independent of SP");
@@ -26,7 +44,7 @@ class Check {
         e.Multiplier=3;e.Speed=1.5f;e.Tick();e.Tick();
         OK(d.Num(d.save+64)==9999999&&d.Num(d.save+60)==17&&e.Gp==999&&e.GpMax==1100&&e.GpCount==2,"per-unit GP floor, preserve higher GP and team field");
         OK(d.Num(d.hp+168)==120&&d.Num(d.enemy+168)==1&&d.Num(d.neutral+168)==40,"HP, enemy, neutral");
-        OK(d.Num(d.hp+180)==50&&d.Num(d.tp+16)==100,"SP and voltage");
+        OK(d.Num(d.hp+180)==9&&d.Num(d.tp+16)==100,"SP and voltage");
         OK(d.Num(d.hp+220)==99&&d.Num(d.cmd+36)==0&&d.Flag(d.act+16)==0,"move and action");
         OK(d.Num(d.turn+16)==2&&d.Num(d.xp+24)==240,"effective turn and reward, no compounding");
         OK(e.Scale==1.5f,"speed");
@@ -50,6 +68,7 @@ class Check {
         var ps=Process.GetProcessesByName("Persona 5 Tactica");
         if(ps.Length!=1){Console.WriteLine("LIVE SKIPPED");return;}
         using(var live=new Session(ps[0])){
+            OK(new SpRules(live).Valid(),"live SP gate, charge and menu signatures");
             var a=new Engine(live);
             for(int i=0;i<20;i++){a.Tick();System.Threading.Thread.Sleep(20);}
             a.Stop();
@@ -69,7 +88,17 @@ class Mock:IData {
     public byte Flag(long p){return (byte)Ptr(p);}
     public string Class(long p){string s;return types.TryGetValue(p,out s)?s:"";}
     public void Set(long p,int n){writes++;mem[p]=n;}
-    public void Bit(long p,byte n){Set(p,n);}
+    public bool failCheck;
+    public void Bit(long p,byte n){
+        if(failCheck&&p==Game+SpRules.Check)throw new System.IO.IOException("mock");
+        Set(p,n);
+    }
+    public void SyncSp(){}
+    void Fixture(int pos,params byte[] b){for(int i=0;i<b.Length;i++)mem[Game+pos+i]=b[i];}
+    public int Price(long param,int site,bool player=true){
+        if(!player||Num(param+116)!=0)return Num(param+120);
+        return Num(param+Flag(Game+site));
+    }
     long next=0x100000;
     long Obj(long slot,string name){long v=next+=4096;types[v]=name;mem[slot]=v;return v;}
     long Root(int r,string name){return Obj(Obj(Obj(Game+r,"class")+184,"statics"),name);}
@@ -80,8 +109,15 @@ class Mock:IData {
         long u=Obj(Obj(Obj(loc,"UnitInfo")+16,"UnitUseCase")+24,"Battle.DataFormat.UnitStatus");
         mem[u+32]=side;mem[u+168]=40;mem[u+172]=120;mem[u+184]=50;mem[u+220]=5;return u;
     }
-    public long ally,member,other,clock,save,scene,turn,xp,hp,enemy,neutral,cmd,act,tp;
+    public long skill,volt,shared,ally,member,other,clock,save,scene,turn,xp,hp,enemy,neutral,cmd,act,tp;
     public void Setup(){
+        Fixture(0x3232362,0x41,0x83,0x7e,0x20,1,0x0f,0x85);
+        Fixture(0x323237e,0x83,0x79,0x74,0,0x74,0x35);
+        Fixture(0x32323c3,0x8b,0x71,0x78,0x89,0xb4,0x24);
+        Fixture(0x33d3ceb,0x83,0x78,0x20,1,0x74,0x49);
+        Fixture(0x33d3d61,0x83,0x79,0x74,0,0x0f,0x84,0x27,1);
+        Fixture(0x33d3eb9,0x44,0x8b,0x70,0x78,0x44,0x89,0xb4);
+        Fixture(0x35f2610,0x45,0x8b,0x76,0x78);
         clock=Obj(Unity+0x1ad7228,"Time");mem[clock+252]=Engine.Bits(1);
         save=Obj(Root(0x49708a8,"CommonResource")+24,"Game.SaveDataFormat.PlayerSaveData");
         mem[save+52]=12;mem[save+64]=12345;
@@ -99,5 +135,11 @@ class Mock:IData {
         long list=List(map+16,3);hp=Unit(list,1);enemy=Unit(list+8,2);neutral=Unit(list+16,3);
         ally=Ptr(Ptr(list)+16);
         cmd=Obj(hp+120,"Battle.DataFormat.CommandData");mem[cmd+36]=1;act=Obj(List(cmd+24,1),"OneAction");mem[act+16]=1;
+        long slots=List(hp+384,3);
+        long first=Obj(slots,"SkillStatus");mem[act+32]=first;
+        skill=Obj(first+16,"skilldatabase.Param");mem[skill+16]=1;mem[skill+120]=30;
+        volt=Obj(Obj(slots+8,"SkillStatus")+16,"skilldatabase.Param");mem[volt+16]=2;mem[volt+116]=1;mem[volt+120]=100;
+        shared=Obj(Obj(slots+16,"SkillStatus")+16,"skilldatabase.Param");mem[shared+16]=3;mem[shared+120]=20;
+        mem[Obj(List(enemy+384,1),"SkillStatus")+16]=shared;
     }
 }

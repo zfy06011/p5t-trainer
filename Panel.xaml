@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="P5T  /  战术面板  1.1.3" Width="844" Height="678" Background="#101217" WindowStartupLocation="CenterScreen" MinWidth="560" MinHeight="420" FontFamily="Microsoft YaHei UI" Foreground="#F7F8FA" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="P5T  /  战术面板  1.1.5" Width="844" Height="678" Background="#101217" WindowStartupLocation="CenterScreen" MinWidth="560" MinHeight="420" FontFamily="Microsoft YaHei UI" Foreground="#F7F8FA" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
 <Window.Resources>
   <Style TargetType="Button">
     <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#303540"/>
@@ -57,7 +57,7 @@
 <TextBlock Style="{StaticResource Heading}" Text="战斗辅助"/>
 <CheckBox Name="M0" Height="43" Tag="NUM 1" Content="无限 HP" ToolTip="锁定我方存活角色的当前和临时 HP，并设置 100% 常规减伤。无法阻止剧情强制退场。"/>
 <CheckBox Name="M1" Height="43" Tag="NUM 2" Content="敌方 HP 降至 1" ToolTip="仅对存活敌方生效，护盾和剧情保护仍可能生效。"/>
-<CheckBox Name="M2" Height="43" Tag="NUM 3" Content="无限 SP" ToolTip="锁定当前和临时 SP 至上限。技能仍需满足发动条件。"/>
+<CheckBox Name="M2" Height="43" Tag="NUM 3" Content="无视 SP 限制 · 零消耗" ToolTip="保留技能原价，按零费用检查我方 SP 和结算。激情槽和其他发动条件不变。"/>
 <CheckBox Name="M3" Height="43" Tag="NUM 4" Content="移动范围扩大至 99 格" ToolTip="可尝试切换角色刷新，保留地形限制。"/>
 <CheckBox Name="M4" Height="43" Tag="NUM 5" Content="重复行动" ToolTip="清除行动使用标记。结束回合前请先关闭。"/>
 <CheckBox Name="M5" Height="43" Tag="NUM 6" Content="有效回合数压至 1" ToolTip="可能影响关卡脚本和回合事件，请谨慎使用。"/>

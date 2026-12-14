@@ -17,11 +17,18 @@ internal interface IData {
     string Class(long p);
     void Set(long p,int value);
     void Bit(long p,byte value);
+    void SyncSp();
 }
 internal sealed class Session : IData, IDisposable {
     [DllImport("kernel32.dll",SetLastError=true)] static extern SafeProcessHandle OpenProcess(int access,bool inherit,int id);
     [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(SafeProcessHandle h,long p,byte[] b,int n,out IntPtr got);
     [DllImport("kernel32.dll")] static extern bool WriteProcessMemory(SafeProcessHandle h,long p,byte[] b,int n,out IntPtr got);
+    [DllImport("kernel32.dll")] static extern bool FlushInstructionCache(SafeProcessHandle h,long address,IntPtr size);
+    public void SyncSp(){
+        if(!FlushInstructionCache(wr,Game+SpRules.Check,(IntPtr)1)||
+           !FlushInstructionCache(wr,Game+SpRules.Charge,(IntPtr)1))
+            throw new IOException("SP 规则同步失败");
+    }
     SafeProcessHandle rd,wr;
     readonly Process proc;
     public int Id {get{return proc.Id;}}
@@ -89,18 +96,69 @@ internal sealed class Session : IData, IDisposable {
     public void Set(long p,int v){Put(p,BitConverter.GetBytes(v));}
     public void Bit(long p,byte v){Put(p,new byte[]{v});}
 }
+// Steam build 20538850: the two player SP branches can use CostType
+// (known to be zero for SP) instead of Cost. UI and TP reads are unchanged.
+internal sealed class SpRules {
+    internal const int Check=0x32323c5,Charge=0x33d3ebc;
+    const byte Cost=0x78,SpType=0x74;
+    readonly IData data;
+    bool ownsCheck,ownsCharge;
+    public SpRules(IData d){data=d;}
+    public bool Active {get{return ownsCheck&&ownsCharge;}}
+    bool Match(int rva,params byte[] bytes){
+        for(int i=0;i<bytes.Length;i++)if(data.Flag(data.Game+rva+i)!=bytes[i])return false;
+        return true;
+    }
+    internal bool Valid(){
+        return Match(0x3232362,0x41,0x83,0x7e,0x20,1,0x0f,0x85)
+            && Match(0x323237e,0x83,0x79,0x74,0,0x74,0x35)
+            && Match(Check-2,0x8b,0x71,ownsCheck?SpType:Cost,0x89,0xb4,0x24)
+            && Match(0x33d3ceb,0x83,0x78,0x20,1,0x74,0x49)
+            && Match(0x33d3d61,0x83,0x79,0x74,0,0x0f,0x84,0x27,1)
+            && Match(Charge-3,0x44,0x8b,0x70,ownsCharge?SpType:Cost,0x44,0x89,0xb4)
+            && Match(0x35f2610,0x45,0x8b,0x76,Cost);
+    }
+    void ReturnCost(int site,ref bool owned){
+        if(!owned)return;
+        long p=data.Game+site;
+        if(data.Flag(p)==SpType)data.Bit(p,Cost);
+        if(data.Flag(p)!=Cost)throw new IOException("无法确认 SP 规则已恢复，请重启游戏");
+        owned=false;
+    }
+    public void Reset(){
+        if(!ownsCheck&&!ownsCharge)return;
+        try{ReturnCost(Check,ref ownsCheck);}
+        finally{try{ReturnCost(Charge,ref ownsCharge);}finally{data.SyncSp();}}
+    }
+    public void SetActive(bool enabled){
+        if(!enabled){Reset();return;}
+        if(Active){
+            if(data.Flag(data.Game+Check)==SpType&&data.Flag(data.Game+Charge)==SpType)return;
+            Reset();throw new IOException("SP 规则发生变化，已停止修改");
+        }
+        if(!Valid())throw new IOException("此版本的 SP 规则不匹配，未启用");
+        try{
+            data.Bit(data.Game+Charge,SpType);ownsCharge=true;
+            data.Bit(data.Game+Check,SpType);ownsCheck=true;
+            data.SyncSp();
+            if(!Valid())throw new IOException("SP 规则回读失败");
+        }catch{Reset();throw;}
+    }
+}
 internal enum Mod { HP, Kill, Spirit, Range, Action, Turns, GP, Gold, Exp, Speed, Pause, Voltage, Count }
 internal sealed class Engine {
     readonly IData d;
     public readonly bool[] On=new bool[(int)Mod.Count];
     public int Multiplier=2;
     public float Speed=2;
+    readonly SpRules sp;
+    public bool SpActive {get{return sp.Active;}}
     public int Gold,Level,Exp,Gp,GpMax,GpCount,Allies,Enemies,Turn,BaseXP,VoltageMax;
     public long Player,Scene,Stage,Clock;
     public float Scale;
     public bool Ready {get{return Player!=0;}}
     public bool Battle {get{return Scene!=0&&Stage!=0;}}
-    public Engine(IData data){d=data;}
+    public Engine(IData data){d=data;sp=new SpRules(data);}
     long As(long p,string type){return p>=65536 && (p&7)==0 && d.Class(p)==type?p:0;}
     long At(long p,int offset,string type){return p==0?0:As(d.Ptr(p+offset),type);}
     long Root(int rva,string type){
@@ -149,7 +207,7 @@ internal sealed class Engine {
         }
     }
     public void Stop(){
-        Array.Clear(On,0,On.Length);current.Clear();Restore();
+        Array.Clear(On,0,On.Length);current.Clear();try{sp.Reset();}finally{Restore();}
     }
     public void Money(int n){
         if(!Ready||Save()!=Player||!In(n,0,9999999))throw new InvalidOperationException("请先读档并输入有效金额");
@@ -214,6 +272,7 @@ internal sealed class Engine {
         Stage=At(Scene,0xb8,"Battle.Stage.Stage");
         if(Scene!=0&&Stage==0)Stage=Root(0x497e138,"Battle.Stage.Stage");
         if(Battle && d.Flag(Scene+0xe1)==0)Combat();else Stage=0;
+        sp.SetActive(Battle&&Is(Mod.Spirit));
         Restore();
     }
     void Combat(){
@@ -265,11 +324,6 @@ internal sealed class Engine {
                 if(In(cut,0,100))Hold(status,"Battle.DataFormat.UnitStatus",0x120,100,false);
                 Set(status+0xa8,max);
                 if(In(d.Num(unit+0x64),0,max))Set(unit+0x64,max);
-            }
-            int spMax=d.Num(status+0xb8);
-            if(Is(Mod.Spirit)&&In(spMax,1,999999)&&In(d.Num(status+0xb4),0,spMax)){
-                Set(status+0xb4,spMax);
-                if(In(d.Num(unit+0x68),0,spMax))Set(unit+0x68,spMax);
             }
             if(Is(Mod.Range)&&In(d.Num(status+0xdc),1,99))
                 Hold(status,"Battle.DataFormat.UnitStatus",0xdc,99,false);

@@ -21,12 +21,12 @@ internal partial class PanelApp {
         p.Toggle(1);p.UpdateGame();
         Assert(!e.On[1]&&p.BattleCount()==7&&d.writes==0,"cancel individual preset");
         d.mem[d.scene+184]=stage;d.mem[stage+144]=0;p.UpdateGame();
-        Assert(e.Battle&&d.Num(d.hp+168)==120&&d.Num(d.hp+180)==50&&d.Num(d.enemy+168)==40&&d.Num(d.hp+220)==99&&d.Num(d.cmd+36)==0&&d.Num(d.turn+16)==2,"combat starts, cancelled preset stays off");
+        Assert(e.Battle&&d.Num(d.hp+168)==120&&d.Num(d.hp+180)==0&&e.SpActive&&d.Num(d.skill+120)==30&&d.Num(d.enemy+168)==40&&d.Num(d.hp+220)==99&&d.Num(d.cmd+36)==0&&d.Num(d.turn+16)==2,"combat starts, cancelled preset stays off");
         Assert(e.On[8]&&p.Find<TextBlock>("Battle").Text.Contains("等待经验数据"),"delayed XP stays enabled");
         d.mem[stage+144]=d.xp;p.UpdateGame();p.UpdateGame();
         Assert(d.Num(d.xp+24)==240,"XP starts once data arrives");
         d.mem[d.scene+184]=0;p.UpdateGame();
-        Assert(!e.Battle&&p.BattleCount()==7&&d.Num(d.hp+220)==5&&d.Num(d.xp+24)==80,"battle exit restores temporary values and keeps presets");
+        Assert(!e.Battle&&!e.SpActive&&p.BattleCount()==7&&d.Num(d.hp+220)==5&&d.Num(d.xp+24)==80&&d.Num(d.skill+120)==30,"battle exit restores temporary values and keeps presets");
         d.mem[d.hp+168]=10;d.mem[d.xp+24]=90;int writes=d.writes;
         p.UpdateGame();Assert(d.writes==writes,"no writes between battles");
         d.mem[d.scene+184]=stage;p.UpdateGame();

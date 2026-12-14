@@ -15,7 +15,7 @@ using System.Windows.Markup;
 using System.Windows.Threading;
 using System.Media;
 [assembly: AssemblyTitle("P5T 战术面板")]
-[assembly: AssemblyVersion("1.1.3.0")]
+[assembly: AssemblyVersion("1.1.5.0")]
 namespace Tactica {
 internal partial class PanelApp {
     [DllImport("user32.dll")]static extern short GetAsyncKeyState(int key);
@@ -47,7 +47,8 @@ internal partial class PanelApp {
             return count==0?"可提前开启战斗辅助和经验倍率":"等待战斗   ·   已预启用 "+count+" 项   ·   跨战斗保留";
         }
         string xp=engine.BaseXP>0?"基础经验 "+engine.BaseXP:engine.On[(int)Mod.Exp]?"等待经验数据":"基础经验 —";
-        return "我方 "+engine.Allies+"    /    敌方 "+engine.Enemies+"    /    "+xp;
+        string costs=engine.SpActive?"  ·  SP 免耗":"";
+        return "我方 "+engine.Allies+" / 敌方 "+engine.Enemies+" / "+xp+costs;
     }
     void Sync(){
         changing=true;
